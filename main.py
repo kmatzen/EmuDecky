@@ -5,6 +5,12 @@ import json
 from glob import glob
 import decky_plugin
 
+from pathlib import Path
+
+home = Path.home()
+def log(txt):
+    decky_plugin.logger.info(txt)
+
 
 # Directorio de configuración del plugin
 confdir = os.environ["DECKY_PLUGIN_SETTINGS_DIR"]
@@ -88,10 +94,22 @@ class Plugin:
 
         if os.name == 'nt':
             bash_command = f"cd {appdata_roaming_path}/EmuDeck/backend/ && git rev-parse --abbrev-ref HEAD"
+            result = subprocess.run(bash_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            configuration["branch"] = result.stdout.strip()
+
         else:
-            bash_command = "cd $HOME/.config/EmuDeck/backend/ && git rev-parse --abbrev-ref HEAD"
-        result = subprocess.run(bash_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        configuration["branch"] = result.stdout.strip()
+            repo_path = home / ".config/EmuDeck/backend"
+            head_path = os.path.join(repo_path, ".git", "HEAD")
+
+            with open(head_path, "r") as f:
+                ref = f.read().strip()
+
+            if ref.startswith("ref:"):
+                branch = ref.split("/")[-1]
+            else:
+                branch = ref  # commit hash si está en detached HEAD
+
+            configuration["branch"] = branch
 
         configuration["systemOS"] = os.name
 
