@@ -62,7 +62,21 @@ const Content: VFC<{ serverAPI: ServerAPI }> = () => {
     await serverAPI.callPluginMethod("getSettings", {}).then((response: any) => {
       const result: any = response.result;
 
-      let emuDeckConfig: any = JSON.parse(result);
+      // The backend can return undefined/null (e.g. unreadable settings.json).
+      // Guard JSON.parse so a single bad read doesn't throw and leave the panel
+      // stuck on the loading spinner.
+      if (!response.success || result === undefined || result === null) {
+        console.error("getSettings returned no data", response);
+        return;
+      }
+
+      let emuDeckConfig: any;
+      try {
+        emuDeckConfig = JSON.parse(result);
+      } catch (e) {
+        console.error("Could not parse EmuDeck settings", e, result);
+        return;
+      }
       console.log(emuDeckConfig);
       if (update) {
         setState({ ...state, serverAPI, emuDeckConfig, updating: false, msg: msg });

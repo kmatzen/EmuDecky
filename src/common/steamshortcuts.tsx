@@ -66,7 +66,10 @@ export async function launchApp(sAPI: ServerAPI, app: App) {
   SteamClient.Apps.SetShortcutExe(id, `"${getTarget(app)}"`);
   SteamClient.Apps.SpecifyCompatTool(id, app.compatTool === undefined ? "" : app.compatTool);
 
-  await setTimeout(() => null, 500);
+  // Give Steam a moment to persist the shortcut properties set above before we
+  // launch it. `await setTimeout(...)` does not actually wait (setTimeout returns
+  // a numeric handle, not a Promise), so wrap it in a real Promise.
+  await new Promise((resolve) => setTimeout(resolve, 500));
   let gid = lengthenAppId(id.toString());
   SteamClient.Apps.RunGame(gid, "", -1, 100);
   SteamClient.GameSessions.RegisterForAppLifetimeNotifications((data: LifetimeNotification) => {

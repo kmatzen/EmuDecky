@@ -92,38 +92,64 @@ class Plugin:
         result = subprocess.run(bash_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         branch = result.stdout.strip()
 
+        json_configuration = SimpleNamespace()
+        json_configuration.branch = branch
+        json_configuration.systemOS = os.name
+
         json_settings_path = Path(emudeck_folder) / "settings.json"
-        if json_settings_path.exists():
+        if not json_settings_path.exists():
+            # No EmuDeck settings yet (e.g. fresh install). Return a valid,
+            # fully-populated payload so the frontend can still render instead of
+            # crashing on JSON.parse(undefined).
+            warn(f"settings.json not found at {json_settings_path}")
+            json_configuration.cloud_sync_status = False
+            json_configuration.netPlay = False
+            json_configuration.RABezels = False
+            json_configuration.RAHandClassic2D = False
+            json_configuration.RAHandClassic3D = False
+            json_configuration.RAHandHeldShader = False
+            json_configuration.RAautoSave = False
+            json_configuration.arClassic3D = None
+            json_configuration.arDolphin = None
+            json_configuration.arSega = None
+            json_configuration.arSnes = None
+            json_configuration.toolsPath = None
+            return json.dumps(json_configuration.__dict__, indent=4)
+
+        try:
             with open(json_settings_path, encoding='utf-8') as jf:
-                json_configuration=SimpleNamespace()
                 # Aquí json.load lee y va aplicando object_hook a cada dict
                 settings = json.load(jf, object_hook=lambda d: SimpleNamespace(**d))
+        except (json.JSONDecodeError, OSError) as e:
+            error(f"Could not read settings.json: {e}")
+            return None
 
-                installationPath=settings.storagePath
-                tools_path=Path(os.path.expandvars(installationPath+"/Emulation/tools"))
-                if hasattr(settings, "cloud_sync_status"):
-                    json_configuration.cloud_sync_status = settings.cloud_sync_status
-                else:
-                    json_configuration.cloud_sync_status = False
+        # Read every field defensively: a settings.json written by an older or
+        # newer EmuDeck may be missing keys, and a single AttributeError here
+        # used to blank the whole plugin panel.
+        def get(obj, *keys, default=None):
+            for key in keys:
+                if obj is None or not hasattr(obj, key):
+                    return default
+                obj = getattr(obj, key)
+            return obj
 
-                if hasattr(settings, "netPlay"):
-                    json_configuration.netPlay = settings.netPlay
-                else:
-                    json_configuration.netPlay = False
+        installationPath = get(settings, "storagePath", default="")
+        tools_path = Path(os.path.expandvars(installationPath + "/Emulation/tools"))
 
-                json_configuration.RABezels = settings.bezels
-                json_configuration.RAHandClassic2D = settings.shaders.classic
-                json_configuration.RAHandClassic3D = settings.shaders.classic3d
-                json_configuration.RAHandHeldShader = settings.shaders.handhelds
-                json_configuration.RAautoSave = settings.autosave
-                json_configuration.arClassic3D = settings.ar.classic3d
-                json_configuration.arDolphin = settings.ar.dolphin
-                json_configuration.arSega = settings.ar.sega
-                json_configuration.arSnes = settings.ar.snes
-                json_configuration.branch = branch
-                json_configuration.systemOS = os.name
-                json_configuration.toolsPath = str(tools_path)
-                return json.dumps(json_configuration.__dict__, indent=4)
+        json_configuration.cloud_sync_status = get(settings, "cloud_sync_status", default=False)
+        json_configuration.netPlay = get(settings, "netPlay", default=False)
+        json_configuration.RABezels = get(settings, "bezels", default=False)
+        json_configuration.RAHandClassic2D = get(settings, "shaders", "classic", default=False)
+        json_configuration.RAHandClassic3D = get(settings, "shaders", "classic3d", default=False)
+        json_configuration.RAHandHeldShader = get(settings, "shaders", "handhelds", default=False)
+        json_configuration.RAautoSave = get(settings, "autosave", default=False)
+        json_configuration.arClassic3D = get(settings, "ar", "classic3d")
+        json_configuration.arDolphin = get(settings, "ar", "dolphin")
+        json_configuration.arSega = get(settings, "ar", "sega")
+        json_configuration.arSnes = get(settings, "ar", "snes")
+        json_configuration.toolsPath = str(tools_path)
+        return json.dumps(json_configuration.__dict__, indent=4)
 
     async def _main(self):
         if os.name == 'nt':

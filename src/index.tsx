@@ -138,9 +138,14 @@ export default definePlugin((serverAPI: ServerAPI) => {
   // Logic
   //
 
+  // CloudSync status is polled by spawning an EmuDeck python subprocess on the
+  // backend on every tick. A 2s interval means ~30 subprocess spawns/minute for
+  // the entire time Steam is running, which is a noticeable battery/CPU cost for
+  // a background status check. 5s keeps toasts responsive while cutting that by
+  // more than half.
   intervalid = setInterval(() => {
     checkCloudStatus();
-  }, 2000);
+  }, 5000);
 
   // let state;
   // const getSettings = () => {
